@@ -28,7 +28,7 @@ Built step by step as a learning project to understand **LLM tool calling, agent
 ## Roadmap
 
 - [x] **Step 0:** Project setup (git, venv, config)
-- [ ] **Step 1:** Read Gmail over IMAP and print clean text (no AI)
+- [x] **Step 1:** Read Gmail over IMAP and print clean text (no AI)
 - [ ] **Step 2:** Summarize an email with a local LLM
 - [ ] **Step 3:** Tool calling *by hand* with the raw Ollama API
 - [ ] **Step 4:** Send email over SMTP with a confirm-before-send gate
