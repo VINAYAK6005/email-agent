@@ -2,3 +2,6 @@
 python-dotenv   # loads settings from .env into the program
 imap-tools      # simple, safe wrapper around Python's imaplib
 html2text       # converts HTML emails into plain text for the LLM
+
+# Step 2: summarize with a local LLM
+ollama          # Python client for the local Ollama server
