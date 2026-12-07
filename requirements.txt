@@ -1,0 +1,4 @@
+# Step 1: read emails over IMAP
+python-dotenv   # loads settings from .env into the program
+imap-tools      # simple, safe wrapper around Python's imaplib
+html2text       # converts HTML emails into plain text for the LLM
