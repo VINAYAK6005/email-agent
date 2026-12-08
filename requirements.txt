@@ -5,3 +5,4 @@ html2text       # converts HTML emails into plain text for the LLM
 
 # Step 2: summarize with a local LLM
 ollama          # Python client for the local Ollama server
+groq
