@@ -1,14 +1,19 @@
 """Command-line entry point for the email agent.
 
-Step 1: list the latest emails.  Run:  python main.py
+    python main.py          -> chat with the agent (Step 3: tool calling)
+    python main.py digest   -> summarize the latest emails (Step 2)
 """
 
-from mail.reader import fetch_emails
+import sys
+
+from agent.loop import new_conversation, run_agent
 from llm.summarizer import summarize_email
+from mail.reader import fetch_emails
 
-def main() -> None:
-    emails = fetch_emails(limit=3)
 
+def digest(limit: int = 3) -> None:
+    """Step 2: fetch the latest emails and print a summary of each."""
+    emails = fetch_emails(limit=limit)
     if not emails:
         print("No emails found.")
         return
@@ -21,13 +26,33 @@ def main() -> None:
         print(f"Subject: {email.subject}")
         print(f"Status:  {'read' if email.is_read else 'UNREAD'}")
         print("-" * 70)
-        # Only show the start of the body for now
-        # preview = email.body[:300]
-        # print(preview + ("..." if len(email.body) > 300 else ""))
         print(summarize_email(email))
     print("=" * 70)
     print(f"{len(emails)} email(s)")
 
 
+def chat() -> None:
+    """Step 3: a conversation with the tool-calling agent."""
+    print("Email agent. Ask about your inbox. Type 'exit' to quit.\n")
+    messages = new_conversation()  # kept across questions = the agent's memory
+
+    while True:
+        try:
+            user_input = input("You: ").strip()
+        except (EOFError, KeyboardInterrupt):  # Ctrl+D / Ctrl+C
+            print()
+            break
+        if user_input.lower() in {"exit", "quit"}:
+            break
+        if not user_input:
+            continue
+
+        answer = run_agent(messages, user_input)
+        print(f"Agent: {answer}\n")
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "digest":
+        digest()
+    else:
+        chat()

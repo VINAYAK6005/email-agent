@@ -29,7 +29,14 @@ class Settings:
     smtp_port: int
     ollama_host: str
     ollama_model: str
+    llm_provider: str        # "ollama" (local) or "groq" (cloud)
+    groq_api_key: str
+    groq_model: str
 
+
+_provider = os.getenv("LLM_PROVIDER", "ollama").strip().lower()
+if _provider not in {"ollama", "groq"}:
+    raise RuntimeError(f'LLM_PROVIDER must be "ollama" or "groq", not "{_provider}"')
 
 settings = Settings(
     email_address=_require("EMAIL_ADDRESS"),
@@ -40,4 +47,8 @@ settings = Settings(
     smtp_port=int(os.getenv("SMTP_PORT", "587")),
     ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
     ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:7b"),
+    llm_provider=_provider,
+    # The Groq key is only required when Groq is the chosen provider.
+    groq_api_key=_require("GROQ_API_KEY") if _provider == "groq" else os.getenv("GROQ_API_KEY", ""),
+    groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
 )

@@ -2,10 +2,8 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-
 import html2text
 from imap_tools import AND, MailBox
-
 from config import settings
 
 
@@ -13,11 +11,11 @@ from config import settings
 class Email:
     """A clean, library-independent email that the rest of the project uses."""
 
-    uid: str          # IMAP UID, used later to say "reply to email <uid>"
-    sender: str       # e.g. "someone@example.com"
+    uid: str         
+    sender: str       
     subject: str
     date: datetime
-    body: str         # plain text, ready to give to an LLM
+    body: str
     is_read: bool
 
 
@@ -32,28 +30,40 @@ def html_to_text(html: str) -> str:
 
 def fetch_emails(limit:int = 5, unread_only: bool=False) -> list[Email]:
     """Return the newest `limit` emails from INBOX, optionally only unread ones."""
-    emails = []
-
-    with MailBox(settings.imap_host).login(
-                   settings.email_address, 
-                   settings.app_password, 
-                   initial_folder="INBOX"
-               ) as mailbox:
-        criteria = AND(seen=False) if unread_only else "ALL"
-        for msg in mailbox.fetch(criteria=criteria, limit=limit, reverse=True, mark_seen=False):
-            if msg.text.strip():
-                body = msg.text
-            else:
-                body = html_to_text(msg.html)
-            emails.append(
-                Email(
-                    uid=msg.uid,
-                    sender=msg.from_,
-                    subject=msg.subject,
-                    date=msg.date,
-                    body=body.strip(),
-                    is_read="\\Seen" in msg.flags,
-                )
+    criteria = AND(seen=False) if unread_only else "ALL"
+    with _connect() as mailbox:
+        return [
+            _to_email(msg)
+            for msg in mailbox.fetch(
+                criteria=criteria, limit=limit, reverse=True, mark_seen=False
             )
+        ]
 
-    return emails
+
+def fetch_email_by_uid(uid: str) -> Email | None:
+    """Return one email by its IMAP UID, or None if it doesn't exist."""
+    with _connect() as mailbox:
+        for msg in mailbox.fetch(criteria=AND(uid=uid), mark_seen=False):
+            return _to_email(msg)
+    return None
+
+
+def _connect() -> MailBox:
+    """Log in to Gmail and open INBOX. Use it with `with`, so it always logs out."""
+    return MailBox(settings.imap_host).login(
+        settings.email_address,
+        settings.app_password,
+        initial_folder="INBOX",
+    )
+
+def _to_email(msg) -> Email:
+    """Convert an imap-tools message into our own Email dataclass."""
+    body = msg.text if msg.text.strip() else html_to_text(msg.html)
+    return Email(
+        uid=msg.uid,
+        sender=msg.from_,
+        subject=msg.subject,
+        date=msg.date,
+        body=body.strip(),
+        is_read="\\Seen" in msg.flags,
+    )

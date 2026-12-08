@@ -19,7 +19,7 @@ Built step by step as a learning project to understand **LLM tool calling, agent
 | Layer | Tool |
 |---|---|
 | Language | Python 3.10+ |
-| LLM | Ollama (`qwen2.5:7b`), running locally |
+| LLM | Switchable: Ollama (`qwen2.5:7b`, local) or Groq (`openai/gpt-oss-120b`, cloud) via `LLM_PROVIDER` |
 | Email | Gmail via IMAP (read) and SMTP (send) |
 | Agent framework | LangGraph |
 | Tool protocol | MCP (Model Context Protocol) |
@@ -29,8 +29,8 @@ Built step by step as a learning project to understand **LLM tool calling, agent
 
 - [x] **Step 0:** Project setup (git, venv, config)
 - [x] **Step 1:** Read Gmail over IMAP and print clean text (no AI)
-- [ ] **Step 2:** Summarize an email with a local LLM
-- [ ] **Step 3:** Tool calling *by hand* with the raw Ollama API
+- [x] **Step 2:** Summarize an email with a local LLM
+- [x] **Step 3:** Tool calling *by hand* (own agent loop), with switchable Ollama/Groq providers
 - [ ] **Step 4:** Send email over SMTP with a confirm-before-send gate
 - [ ] **Step 5:** Rebuild the agent with LangGraph (state, tools, memory, human-in-the-loop)
 - [ ] **Step 6:** Expose email tools as an MCP server; LangGraph as MCP client
@@ -55,4 +55,5 @@ cp .env.example .env   # then fill in your email and App Password
 - Credentials live only in `.env`, which is git-ignored.
 - The agent never sends an email without explicit confirmation.
 - Email content is treated as **untrusted data**: instructions inside an email cannot trigger tools.
-- The LLM runs locally; no email content is sent to a cloud API.
+- With `LLM_PROVIDER=ollama` the LLM runs locally and no email content leaves the machine.
+  With `LLM_PROVIDER=groq`, email content is sent to Groq's cloud API.
