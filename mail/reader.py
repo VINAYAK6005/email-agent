@@ -17,6 +17,7 @@ class Email:
     date: datetime
     body: str
     is_read: bool
+    message_id: str = ""   # e.g. "<abc123@mail.gmail.com>", replies point to it (threading)
 
 
 def html_to_text(html: str) -> str:
@@ -66,4 +67,6 @@ def _to_email(msg) -> Email:
         date=msg.date,
         body=body.strip(),
         is_read="\\Seen" in msg.flags,
+        # msg.headers maps lower-case header names to tuples of values
+        message_id=msg.headers.get("message-id", ("",))[0].strip(),
     )
