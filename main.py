@@ -1,6 +1,7 @@
 """Command-line entry point for the email agent.
 
-    python main.py          -> chat with the agent (Step 3: tool calling)
+    python main.py          -> chat with the LangGraph agent (Step 5)
+    python main.py classic  -> chat with the hand-built agent loop (Steps 3-4)
     python main.py digest   -> summarize the latest emails (Step 2)
 """
 
@@ -76,11 +77,99 @@ def review_drafts(messages: list) -> None:
             outcome = f"Draft {draft.id} was CANCELLED by the user. It was not sent."
         print(outcome)
         messages.append({"role": "user", "content": f"[Note from the app, not typed by the user] {outcome}"})
-        
+
+
+def chat_graph() -> None:
+    """Step 5: a conversation with the LangGraph agent."""
+    from graph_agent.graph import build_graph  # imported here so `classic`/`digest` don't need LangGraph
+    from langgraph.types import Command        # used to resume a paused graph
+
+    app = build_graph()
+    # thread_id = which conversation's memory to use. recursion_limit = max graph
+    # steps per question (replaces MAX_STEPS from Step 3).
+    config = {"configurable": {"thread_id": "cli-session"}, "recursion_limit": 12}
+    print("Email agent (LangGraph). Ask about your inbox. Type 'exit' to quit.\n")
+
+    while True:
+        try:
+            user_input = input("You: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if user_input.lower() in {"exit", "quit"}:
+            break
+        if not user_input:
+            continue
+
+        # Only the NEW message is sent: the checkpointer remembers the rest.
+        graph_input = {"messages": [{"role": "user", "content": user_input}]}
+        answer, pauses = run_until_pause(app, graph_input, config)
+
+        # TODO (Part 5b, you write this): handle pauses, then print the answer.
+        #
+        # While `pauses` is not empty, the graph is waiting for you:
+        #     decisions = {}
+        #     for pause in pauses:
+        #         show_draft(pause.value)                       # the REAL draft (a dict)
+        #         decisions[pause.id] = input("Send this email? [y/N]: ").strip().lower()
+        #     answer, pauses = run_until_pause(app, Command(resume=decisions), config)
+        #
+        # Why a dict of decisions keyed by pause.id? The model may write two emails
+        # at once, so the graph can pause on two drafts; each answer must go to the
+        # right one. And why `while`, not `if`? After resuming, the graph could pause again.
+        #
+        # Finally: print(f"Agent: {answer}\n")
+
+        while pauses:
+            decisions = {}
+            for pause in pauses:
+                show_draft(pause.value)                       # the REAL draft (a dict)
+                decisions[pause.id] = input("Send this email? [y/N]: ").strip().lower()
+            answer, pauses = run_until_pause(app, Command(resume=decisions), config)
+
+        print(f"Agent: {answer}\n")
+
+
+def run_until_pause(app, graph_input, config) -> tuple[str, list]:
+    """Run the graph until it finishes OR pauses. Returns (answer, pauses).
+
+    stream(..., stream_mode="updates") yields {node_name: update} after each
+    node runs, so we can show the agent's steps as they happen. A pause shows
+    up as the special key "__interrupt__", holding Interrupt objects:
+        pause.value -> what interrupt() was given (here: the draft dict)
+        pause.id    -> which interrupt it is (used to resume the right one)
+    """
+    answer, pauses = "", []
+    for update in app.stream(graph_input, config, stream_mode="updates"):
+        for node, data in update.items():
+            if node == "__interrupt__":
+                pauses.extend(data)
+            elif node == "agent":
+                reply = data["messages"][-1]
+                for call in reply.tool_calls:
+                    print(f"  [tool] {call['name']}({call['args']})")
+                if not reply.tool_calls:
+                    answer = reply.content
+    return answer, pauses
+
+
+def show_draft(draft: dict) -> None:
+    """Print the real draft that will be sent: never the model's description of it."""
+    print("\n" + "=" * 20 + " DRAFT (review before sending) " + "=" * 20)
+    print(f"To:      {draft['to']}")
+    print(f"Subject: {draft['subject']}")
+    if draft.get("is_reply"):
+        print("Reply:   yes (will appear in the original conversation)")
+    print("-" * 70)
+    print(draft["body"])
+    print("=" * 70)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "digest":
+    mode = sys.argv[1] if len(sys.argv) > 1 else "graph"
+    if mode == "digest":
         digest()
-    else:
+    elif mode == "classic":
         chat()
+    else:
+        chat_graph()
