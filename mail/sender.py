@@ -22,13 +22,13 @@ def is_valid_email(address: str) -> bool:
     return bool(_EMAIL_RE.match(address.strip()))
 
 
-def send_email(
+def build_message(
     to: str,
     subject: str,
     body: str,
     in_reply_to: str | None = None,
-) -> str:
-    """Send a plain-text email and return its Message-ID."""
+) -> EmailMessage:
+    """Build (but don't send) a plain-text email. Used for sending AND for Gmail drafts."""
     if not is_valid_email(to):
         raise ValueError(f"Invalid email address: {to}")
 
@@ -41,6 +41,17 @@ def send_email(
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = in_reply_to
     msg.set_content(body)
+    return msg
+
+
+def send_email(
+    to: str,
+    subject: str,
+    body: str,
+    in_reply_to: str | None = None,
+) -> str:
+    """Send a plain-text email and return its Message-ID."""
+    msg = build_message(to, subject, body, in_reply_to)
 
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30) as smtp:
         smtp.starttls(context=ssl.create_default_context())

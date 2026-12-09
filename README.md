@@ -12,13 +12,15 @@ Built step by step as a learning project to understand **LLM tool calling, agent
 - ✅ Draft new emails and threaded replies
 - ✅ Send emails (SMTP) **only after explicit human approval** of the real draft
 - ✅ Switchable LLM provider: local Ollama or cloud Groq
-- ⏳ Email tools exposed as an **MCP server**
+- ✅ Email tools exposed as an **MCP server** (usable from Claude Code, Claude Desktop, MCP Inspector, ...)
+- ✅ The LangGraph agent can load its tools from the MCP server (MCP client)
 - ⏳ Web UI (Streamlit)
 
 ## Usage
 
 ```bash
 python main.py            # chat with the LangGraph agent (Step 5)
+python main.py mcp        # same agent, read tools loaded from the MCP server (Step 6)
 python main.py classic    # chat with the hand-built agent loop (Steps 3-4)
 python main.py digest     # print a summary of the latest emails (Step 2)
 ```
@@ -81,6 +83,44 @@ The same agent exists twice, to show what the framework does:
 | Memory | `messages` list kept in `main.py` | Checkpointer, per `thread_id` |
 | Approval | After the agent finishes; outcome added as a note | `interrupt()` inside the tool; outcome is the tool result |
 
+### MCP server
+
+`mcp_server/server.py` exposes the email tools over the **Model Context Protocol**, so any MCP
+client can use them:
+
+| Tool | What it does |
+|---|---|
+| `list_emails` | Newest emails: uid, sender, subject, date, read status |
+| `summarize_email` | Summary of one email, by uid |
+| `summarize_latest_emails` | Fetch and summarize the newest emails in one step |
+| `save_draft` | Save a new email to **Gmail Drafts** (not sent) |
+| `save_reply_draft` | Save a threaded reply to **Gmail Drafts** (not sent) |
+
+**Design: the server has no send tool.** An MCP server doesn't control which clients connect or
+whether they ask the user before calling a tool, so it only offers safe capabilities (least
+privilege). Drafts land in Gmail, and a human presses Send.
+
+With `python main.py mcp`, the LangGraph agent is itself an MCP client: it starts the server,
+loads the **read** tools over MCP, and keeps its own `draft_email` / `draft_reply` tools locally,
+because their `interrupt()` approval only works inside the graph.
+
+```
+LangGraph agent (MCP client) ──stdio / JSON-RPC──► mcp_server/server.py ──IMAP──► Gmail
+  └─ draft_email / draft_reply (local): interrupt() → user approves → SMTP send
+```
+
+Try the server on its own with the MCP Inspector:
+
+```bash
+npx @modelcontextprotocol/inspector .venv/bin/python mcp_server/server.py
+```
+
+Or add it to Claude Code:
+
+```bash
+claude mcp add email-agent -- $PWD/.venv/bin/python $PWD/mcp_server/server.py
+```
+
 ## Tech stack
 
 | Layer | Tool |
@@ -100,7 +140,7 @@ The same agent exists twice, to show what the framework does:
 - [x] **Step 3:** Tool calling *by hand* (own agent loop), with switchable Ollama/Groq providers
 - [x] **Step 4:** Send email over SMTP with a confirm-before-send gate
 - [x] **Step 5:** Rebuild the agent with LangGraph (state, tools, memory, human-in-the-loop)
-- [ ] **Step 6:** Expose email tools as an MCP server; LangGraph as MCP client
+- [x] **Step 6:** Expose email tools as an MCP server; LangGraph as MCP client
 - [ ] **Step 7:** Tests, architecture diagram, demo
 - [ ] **Step 8:** Streamlit UI
 
