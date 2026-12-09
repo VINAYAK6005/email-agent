@@ -5,4 +5,12 @@ html2text       # converts HTML emails into plain text for the LLM
 
 # Step 2: summarize with a local LLM
 ollama          # Python client for the local Ollama server
-groq
+
+# Step 3: cloud LLM provider (optional, LLM_PROVIDER=groq)
+groq            # Python client for the Groq API
+
+# Step 5: LangGraph agent
+langgraph         # graphs, ToolNode, checkpointer, interrupt()
+langchain-core    # messages and the @tool decorator
+langchain-ollama  # ChatOllama
+langchain-groq    # ChatGroq
