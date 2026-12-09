@@ -31,11 +31,16 @@ from graph_agent.tools import TOOLS
 from llm.chat_model import get_chat_model
 
 
-def build_graph():
-    """Build and compile the agent graph. Returns an app you can .invoke() / .stream()."""
+def build_graph(tools: list = TOOLS):
+    """Build and compile the agent graph. Returns an app you can .invoke() / .stream().
+
+    tools: the tools the agent may use. Default: the local @tool functions.
+           Step 6b passes MCP tools (loaded from the MCP server) plus the local
+           draft tools, without changing anything else in the graph.
+    """
 
     # The model, told which tools exist (replaces sending TOOLS on every call).
-    llm = get_chat_model().bind_tools(TOOLS)
+    llm = get_chat_model().bind_tools(tools)
 
     def agent_node(state: MessagesState) -> dict:
         """Node 1: ask the model what to do next."""
@@ -46,7 +51,7 @@ def build_graph():
 
     graph = StateGraph(MessagesState)
     graph.add_node("agent", agent_node)
-    graph.add_node("tools", ToolNode(TOOLS))
+    graph.add_node("tools", ToolNode(tools))
     graph.add_edge(START, "agent")
     graph.add_conditional_edges("agent", tools_condition)
     graph.add_edge("tools", "agent")

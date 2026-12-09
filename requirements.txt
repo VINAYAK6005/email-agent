@@ -14,3 +14,7 @@ langgraph         # graphs, ToolNode, checkpointer, interrupt()
 langchain-core    # messages and the @tool decorator
 langchain-ollama  # ChatOllama
 langchain-groq    # ChatGroq
+
+# Step 6: MCP
+mcp                     # MCP Python SDK (FastMCP server)
+langchain-mcp-adapters  # load MCP tools into LangGraph

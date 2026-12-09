@@ -1,10 +1,12 @@
 """Command-line entry point for the email agent.
 
     python main.py          -> chat with the LangGraph agent (Step 5)
+    python main.py mcp      -> same agent, read tools loaded from the MCP server (Step 6)
     python main.py classic  -> chat with the hand-built agent loop (Steps 3-4)
     python main.py digest   -> summarize the latest emails (Step 2)
 """
 
+import asyncio
 import sys
 
 from agent.loop import new_conversation, run_agent
@@ -79,16 +81,36 @@ def review_drafts(messages: list) -> None:
         messages.append({"role": "user", "content": f"[Note from the app, not typed by the user] {outcome}"})
 
 
-def chat_graph() -> None:
-    """Step 5: a conversation with the LangGraph agent."""
-    from graph_agent.graph import build_graph  # imported here so `classic`/`digest` don't need LangGraph
-    from langgraph.types import Command        # used to resume a paused graph
+async def chat_graph(use_mcp: bool = False) -> None:
+    """Steps 5-6: a conversation with the LangGraph agent.
 
-    app = build_graph()
+    use_mcp=False: read tools are local Python functions (Step 5).
+    use_mcp=True:  read tools come from our MCP server (Step 6b); the draft
+                   tools (which ask you and can send) stay local.
+    """
+    from graph_agent.graph import build_graph  # imported here so `classic`/`digest` don't need LangGraph
+
+    if not use_mcp:
+        await chat_loop(build_graph(), "Email agent (LangGraph)")
+        return
+
+    from graph_agent.mcp_tools import mcp_read_tools
+    from graph_agent.tools import draft_email, draft_reply
+
+    async with mcp_read_tools() as read_tools:  # the MCP server runs inside this block
+        print(f"Connected to MCP server. Tools: {[t.name for t in read_tools]}")
+        app = build_graph(read_tools + [draft_email, draft_reply])
+        await chat_loop(app, "Email agent (LangGraph + MCP)")
+
+
+async def chat_loop(app, title: str) -> None:
+    """The chat: ask, run the graph, handle approval pauses, print the answer."""
+    from langgraph.types import Command  # used to resume a paused graph
+
     # thread_id = which conversation's memory to use. recursion_limit = max graph
     # steps per question (replaces MAX_STEPS from Step 3).
     config = {"configurable": {"thread_id": "cli-session"}, "recursion_limit": 12}
-    print("Email agent (LangGraph). Ask about your inbox. Type 'exit' to quit.\n")
+    print(f"{title}. Ask about your inbox. Type 'exit' to quit.\n")
 
     while True:
         try:
@@ -103,34 +125,20 @@ def chat_graph() -> None:
 
         # Only the NEW message is sent: the checkpointer remembers the rest.
         graph_input = {"messages": [{"role": "user", "content": user_input}]}
-        answer, pauses = run_until_pause(app, graph_input, config)
+        answer, pauses = await run_until_pause(app, graph_input, config)
 
-        # TODO (Part 5b, you write this): handle pauses, then print the answer.
-        #
-        # While `pauses` is not empty, the graph is waiting for you:
-        #     decisions = {}
-        #     for pause in pauses:
-        #         show_draft(pause.value)                       # the REAL draft (a dict)
-        #         decisions[pause.id] = input("Send this email? [y/N]: ").strip().lower()
-        #     answer, pauses = run_until_pause(app, Command(resume=decisions), config)
-        #
-        # Why a dict of decisions keyed by pause.id? The model may write two emails
-        # at once, so the graph can pause on two drafts; each answer must go to the
-        # right one. And why `while`, not `if`? After resuming, the graph could pause again.
-        #
-        # Finally: print(f"Agent: {answer}\n")
-
+        # The graph may pause for approval (possibly several times): ask, then resume.
         while pauses:
             decisions = {}
             for pause in pauses:
                 show_draft(pause.value)                       # the REAL draft (a dict)
                 decisions[pause.id] = input("Send this email? [y/N]: ").strip().lower()
-            answer, pauses = run_until_pause(app, Command(resume=decisions), config)
+            answer, pauses = await run_until_pause(app, Command(resume=decisions), config)
 
         print(f"Agent: {answer}\n")
 
 
-def run_until_pause(app, graph_input, config) -> tuple[str, list]:
+async def run_until_pause(app, graph_input, config) -> tuple[str, list]:
     """Run the graph until it finishes OR pauses. Returns (answer, pauses).
 
     stream(..., stream_mode="updates") yields {node_name: update} after each
@@ -140,7 +148,8 @@ def run_until_pause(app, graph_input, config) -> tuple[str, list]:
         pause.id    -> which interrupt it is (used to resume the right one)
     """
     answer, pauses = "", []
-    for update in app.stream(graph_input, config, stream_mode="updates"):
+    # astream = async stream: needed because MCP tools are async.
+    async for update in app.astream(graph_input, config, stream_mode="updates"):
         for node, data in update.items():
             if node == "__interrupt__":
                 pauses.extend(data)
@@ -172,4 +181,5 @@ if __name__ == "__main__":
     elif mode == "classic":
         chat()
     else:
-        chat_graph()
+        # asyncio.run() starts the event loop that runs async code (await, async for).
+        asyncio.run(chat_graph(use_mcp=(mode == "mcp")))
